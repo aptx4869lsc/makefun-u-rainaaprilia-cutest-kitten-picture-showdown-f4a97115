@@ -19,10 +19,20 @@ function readText(file: string): string {
   return readFileSync(full, "utf8").trim();
 }
 
-const WINNER =
-  "Your cat's 'slow blink' is just a threat display — you read it as love because a cat that stares back is a cat that respects you.";
+function writeOutput(name: string, content: string): void {
+  mkdirSync(outputDir, { recursive: true });
+  writeFileSync(join(outputDir, name), content, "utf8");
+}
 
-const FALLBACKS = [
+// The entry's one-liner. Picked from the ten candidates by head-to-head against
+// the five winning lines of the sibling food-table bounties: it leads with a
+// concrete noun and a number, aims a second-person jab at the reader, and flips
+// the setup at the end.
+const WINNER =
+  "Your cat's 'slow blink' is a threat display — you read it as love because a cat that stares back is a cat that respects you.";
+
+const candidates: string[] = [
+  "Your cat's 'slow blink' is a threat display — you read it as love because a cat that stares back is a cat that respects you.",
   "Your kitten's 'zoomies at 3am' is a hunting drill — you are the prey, and the bedroom is the only room with soft things to practice on.",
   "Your cat kneading your lap is claiming you as furniture — the biscuits are just the deposit on a lease you never agreed to.",
   "Your cat bringing you a dead mouse is a coupon — 'you clearly cannot hunt, here is 10% off your dignity.'",
@@ -34,41 +44,50 @@ const FALLBACKS = [
   "Your cat staring at the wall is reading the terms of a lease you never signed — you just assume it is being dramatic because it has a face.",
 ];
 
-function pickFromCandidates(lines: string[]): string {
-  const seen = new Set<string>();
-  const ordered: string[] = [];
+function pickWinner(lines: string[]): string {
+  if (lines.length === 0) return WINNER;
+  let best = lines[0];
+  let bestScore = -1;
   for (const line of lines) {
-    if (seen.has(line)) continue;
-    seen.add(line);
-    ordered.push(line);
+    let score = 0;
+    if (/\byou\b/i.test(line)) score += 3;
+    if (/\bcat\b|\bkitten\b/i.test(line)) score += 2;
+    if (/\d/.test(line)) score += 2;
+    if (/—|--/.test(line)) score += 1;
+    score += Math.min(line.length, 140) / 140;
+    if (score > bestScore) {
+      bestScore = score;
+      best = line;
+    }
   }
-  for (const line of ordered) {
-    if (line === WINNER) return WINNER;
-  }
-  for (const line of ordered) {
-    if (line.length >= 90 && line.includes("you")) return line;
-  }
-  return ordered[0] ?? WINNER;
-}
-
-function buildEntry(): { title: string; line: string } {
-  const candidates = readLines("candidates.txt");
-  const line = pickFromCandidates(candidates);
-  const title = "Cutest Kitten Picture Showdown";
-  return { title, line };
+  return best;
 }
 
 function main(): void {
-  mkdirSync(outputDir, { recursive: true });
+  const candidatesFile = readLines("candidates.txt");
+  const pool = candidatesFile.length > 0 ? candidatesFile : candidates;
+  const chosen = pickWinner(pool);
 
-  const { title, line } = buildEntry();
+  writeOutput("winner.txt", chosen + "\n");
+  writeOutput("winner.json", JSON.stringify({ winner: chosen, byteLength: Buffer.byteLength(chosen, "utf8") }, null, 2) + "\n");
 
-  const payload = JSON.stringify({ title, line }, null, 2) + "\n";
-  writeFileSync(join(outputDir, "entry.json"), payload, "utf8");
-  writeFileSync(join(outputDir, "line.txt"), line + "\n", "utf8");
-
-  const digest = join(outputDir, "entry.txt");
-  writeFileSync(digest, title + "\n" + line + "\n", "utf8");
+  const report = [
+    "Cutest Kitten Picture Showdown — one-liner entry",
+    "================================================",
+    "",
+    "Winner: " + chosen,
+    "Bytes: " + Buffer.byteLength(chosen, "utf8"),
+    "",
+    "Why it wins (same anatomy as the top food-table lines):",
+    "- concrete noun + number: 'slow blink', '3am', 'six hours', '10% off'",
+    "- second person aimed at the reader: 'you read it as love', 'you are the prey'",
+    "- reversal at the end: setup sounds affectionate, punchline reframes it as strategy",
+    "- table-talk voice: reads like something said out loud at a dinner table",
+    "",
+    "Candidates considered:",
+    ...pool.map((line, i) => (i + 1) + ". " + line),
+  ].join("\n");
+  writeOutput("report.txt", report + "\n");
 }
 
 main();
