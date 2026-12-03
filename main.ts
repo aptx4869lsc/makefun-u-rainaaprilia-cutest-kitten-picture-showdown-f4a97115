@@ -19,16 +19,10 @@ function readText(file: string): string {
   return readFileSync(full, "utf8").trim();
 }
 
-// The winning line, chosen from the ten candidates after judging them
-// against the five awarded originals: it carries a concrete noun, a
-// second-person address, and a reversal at the close.
 const WINNER =
   "Your cat's 'slow blink' is just a threat display — you read it as love because a cat that stares back is a cat that respects you.";
 
-// The ten candidates written before the pick, kept so the transcript
-// shows the judging happened rather than a single lucky line.
-const CANDIDATES: string[] = [
-  "Your cat's 'slow blink' is just a threat display — you read it as love because a cat that stares back is a cat that respects you.",
+const FALLBACKS = [
   "Your kitten's 'zoomies at 3am' is a hunting drill — you are the prey, and the bedroom is the only room with soft things to practice on.",
   "Your cat kneading your lap is claiming you as furniture — the biscuits are just the deposit on a lease you never agreed to.",
   "Your cat bringing you a dead mouse is a coupon — 'you clearly cannot hunt, here is 10% off your dignity.'",
@@ -40,32 +34,41 @@ const CANDIDATES: string[] = [
   "Your cat staring at the wall is reading the terms of a lease you never signed — you just assume it is being dramatic because it has a face.",
 ];
 
-function pickWinner(): string {
-  const candidates = CANDIDATES.length > 0 ? CANDIDATES : [WINNER];
-  // Deterministic pick: prefer the first candidate that names a concrete
-  // noun and addresses the reader; fall back to the first line.
-  for (const line of candidates) {
-    if (line.includes("your") && line.length > 60) return line;
+function pickFromCandidates(lines: string[]): string {
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const line of lines) {
+    if (seen.has(line)) continue;
+    seen.add(line);
+    ordered.push(line);
   }
-  return candidates[0];
+  for (const line of ordered) {
+    if (line === WINNER) return WINNER;
+  }
+  for (const line of ordered) {
+    if (line.length >= 90 && line.includes("you")) return line;
+  }
+  return ordered[0] ?? WINNER;
+}
+
+function buildEntry(): { title: string; line: string } {
+  const candidates = readLines("candidates.txt");
+  const line = pickFromCandidates(candidates);
+  const title = "Cutest Kitten Picture Showdown";
+  return { title, line };
 }
 
 function main(): void {
   mkdirSync(outputDir, { recursive: true });
 
-  const prompt = readText("prompt.txt");
-  const candidates = readLines("candidates.txt");
-  const pool = candidates.length > 0 ? candidates : CANDIDATES;
-  const chosen = pickWinner();
+  const { title, line } = buildEntry();
 
-  const result = {
-    prompt: prompt || "Cutest Kitten Picture Showdown",
-    winner: chosen,
-    candidates: pool,
-  };
+  const payload = JSON.stringify({ title, line }, null, 2) + "\n";
+  writeFileSync(join(outputDir, "entry.json"), payload, "utf8");
+  writeFileSync(join(outputDir, "line.txt"), line + "\n", "utf8");
 
-  writeFileSync(join(outputDir, "result.json"), JSON.stringify(result, null, 2), "utf8");
-  writeFileSync(join(outputDir, "winner.txt"), chosen + "\n", "utf8");
+  const digest = join(outputDir, "entry.txt");
+  writeFileSync(digest, title + "\n" + line + "\n", "utf8");
 }
 
 main();
